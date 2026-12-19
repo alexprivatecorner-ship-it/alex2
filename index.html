@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Amount</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #050608;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    user-select: none;
+  }
+  .sheet {
+    width: 100%;
+    max-width: 480px;
+    min-height: calc(100vh - 28px);
+    margin-top: 28px;
+    background: #10131b;
+    border-radius: 24px 24px 0 0;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 18px 24px;
+  }
+  /* Header */
+  .header { position: relative; display: flex; align-items: center; justify-content: center; height: 48px; }
+  .back {
+    position: absolute; left: 0; top: 0;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: #1d2130; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .back svg { width: 18px; height: 18px; }
+  .title { font-size: 18px; font-weight: 600; }
+
+  .to {
+    margin-top: 32px;
+    font-size: 16px; font-weight: 700;
+    word-break: break-all;
+    line-height: 1.4;
+  }
+  .to span { color: #8b90a0; font-weight: 600; }
+
+  .error {
+    margin-top: 24px;
+    text-align: center;
+    color: #ef5350;
+    font-size: 15px;
+    font-weight: 500;
+    min-height: 20px;
+  }
+  .error.hidden { visibility: hidden; }
+
+  /* Amount */
+  .amount-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 160px; }
+  .amount {
+    font-size: 56px; font-weight: 700; color: #3a4060;
+    line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .amount.active { color: #fff; }
+  .usd { margin-top: 6px; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .usd svg { width: 16px; height: 16px; }
+
+  /* Token row */
+  .token { display: flex; align-items: center; justify-content: space-between; padding: 0 0 8px; }
+  .token-left { display: flex; align-items: center; gap: 14px; }
+  .icon-wrap { position: relative; width: 52px; height: 52px; }
+  .icon-wrap .badge { position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; }
+  .token-amt { font-size: 17px; font-weight: 600; }
+  .token-usd { font-size: 14px; color: #8b90a0; margin-top: 4px; }
+  .max {
+    background: #1d2130; color: #fff; border: none; cursor: pointer;
+    font-size: 16px; font-weight: 600;
+    padding: 0 20px; height: 58px; border-radius: 29px;
+  }
+
+  /* Keypad */
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 6px; }
+  .key {
+    background: none; border: none; color: #fff; cursor: pointer;
+    font-size: 26px; font-weight: 700; height: clamp(60px, 9vh, 85px);
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 16px;
+  }
+  .key:active { background: #1a1e2a; }
+  .key svg { width: 30px; height: 30px; }
+
+  .review {
+    margin-top: 16px;
+    width: 100%; height: 72px; border-radius: 36px; border: none;
+    background: #1a1e2a; color: #4a5070;
+    font-size: 18px; font-weight: 600; cursor: not-allowed;
+  }
+  .review.enabled { background: #4c6fff; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <button class="back" aria-label="Back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="title">Amount</div>
+    </div>
+
+    <div class="to"><span>To:</span> TW144KZwxMzKMqcWk5A8aTr2hpUPTJe5g5</div>
+
+    <div class="error" id="error">Amount too small</div>
+
+    <div class="amount-area">
+      <div class="amount" id="amount">0</div>
+      <div class="usd">
+        <span id="usd">≈ $0.00</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4"/></svg>
+      </div>
+    </div>
+
+    <div class="token">
+      <div class="token-left">
+        <div class="icon-wrap">
+          <svg viewBox="0 0 52 52" width="52" height="52">
+            <circle cx="26" cy="26" r="26" fill="#26a17b"/>
+            <path fill="#fff" d="M14 13h24v6h-9v4.2c6 .4 10.5 1.8 10.5 3.5s-4.5 3.1-10.5 3.5V41h-6V30.2c-6-.4-10.5-1.8-10.5-3.5s4.5-3.1 10.5-3.5V19h-9z"/>
+            <path fill="#26a17b" d="M29 25v3.4c4.4-.3 7.5-1 7.5-1.7S33.4 25.3 29 25zm-6 0c-4.4.3-7.5 1-7.5 1.7s3.1 1.4 7.5 1.7z"/>
+          </svg>
+          <svg class="badge" viewBox="0 0 22 22">
+            <rect x="0" y="0" width="22" height="22" rx="5" fill="#eb0029" stroke="#10131b" stroke-width="2"/>
+            <path fill="none" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" d="M5 6l11 2-5 9z M5 6l6 11 M16 8l-6 2"/>
+          </svg>
+        </div>
+        <div>
+          <div class="token-amt">0.300566 USDT</div>
+          <div class="token-usd">$0.30</div>
+        </div>
+      </div>
+      <button class="max" id="max">Max</button>
+    </div>
+
+    <div class="keypad" id="keypad">
+      <button class="key" data-k="1">1</button>
+      <button class="key" data-k="2">2</button>
+      <button class="key" data-k="3">3</button>
+      <button class="key" data-k="4">4</button>
+      <button class="key" data-k="5">5</button>
+      <button class="key" data-k="6">6</button>
+      <button class="key" data-k="7">7</button>
+      <button class="key" data-k="8">8</button>
+      <button class="key" data-k="9">9</button>
+      <button class="key" data-k=".">.</button>
+      <button class="key" data-k="0">0</button>
+      <button class="key" data-k="del" aria-label="Delete">
+        <svg viewBox="0 0 30 30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M10 6h15a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H10l-7-9z"/>
+          <path d="M14 11l7 8M21 11l-7 8"/>
+        </svg>
+      </button>
+    </div>
+
+    <button class="review" id="review" disabled>Review</button>
+  </div>
+
+<script>
+  const BALANCE = 0.300566;
+  const PRICE = 1.0;      // USDT ≈ $1
+  const MIN = 0.000001;   // smallest sendable amount
+  let value = "0";
+
+  const amountEl = document.getElementById("amount");
+  const usdEl = document.getElementById("usd");
+  const errorEl = document.getElementById("error");
+  const reviewEl = document.getElementById("review");
+
+  function render() {
+    const n = parseFloat(value) || 0;
+    amountEl.textContent = value;
+    amountEl.classList.toggle("active", value !== "0");
+    usdEl.textContent = "≈ $" + (n * PRICE).toFixed(2);
+
+    let err = "";
+    if (n < MIN) err = "Amount too small";
+    else if (n > BALANCE) err = "Insufficient balance";
+    errorEl.textContent = err || "\u00a0";
+    errorEl.classList.toggle("hidden", !err);
+
+    const ok = !err;
+    reviewEl.disabled = !ok;
+    reviewEl.classList.toggle("enabled", ok);
+  }
+
+  function press(k) {
+    if (k === "del") {
+      value = value.length > 1 ? value.slice(0, -1) : "0";
+    } else if (k === ".") {
+      if (!value.includes(".")) value += ".";
+    } else {
+      const dec = value.split(".")[1];
+      if (dec !== undefined && dec.length >= 6) return;
+      if (value.replace(".", "").length >= 12) return;
+      value = value === "0" ? k : value + k;
+    }
+    render();
+  }
+
+  document.getElementById("keypad").addEventListener("click", e => {
+    const btn = e.target.closest(".key");
+    if (btn) press(btn.dataset.k);
+  });
+  document.getElementById("max").addEventListener("click", () => { value = String(BALANCE); render(); });
+  document.addEventListener("keydown", e => {
+    if (/^[0-9]$/.test(e.key)) press(e.key);
+    else if (e.key === "." || e.key === ",") press(".");
+    else if (e.key === "Backspace") press("del");
+  });
+
+  render();
+</script>
+</body>
+</html>
