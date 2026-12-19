@@ -35,6 +35,63 @@
     display: flex; align-items: center; justify-content: center;
   }
   .back svg { width: 18px; height: 18px; }
+  .scan-btn {
+    position: absolute; right: 0; top: 0;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: #1d2130; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .scan-btn svg { width: 22px; height: 22px; }
+
+  /* QR scanner overlay */
+  .scanner {
+    position: fixed; inset: 0; z-index: 50;
+    background: #000; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+  }
+  .scanner.open { display: flex; }
+  .scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scanner .frame {
+    position: relative; width: 250px; height: 250px; border-radius: 24px;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.55);
+  }
+  .scanner .frame::before, .scanner .frame::after {
+    content: ""; position: absolute; inset: 0; border-radius: 24px;
+    border: 4px solid #4c6fff;
+    -webkit-mask: linear-gradient(#000 0 0) top left/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) top right/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) bottom left/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) bottom right/60px 60px no-repeat;
+            mask: linear-gradient(#000 0 0) top left/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) top right/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) bottom left/60px 60px no-repeat,
+                  linear-gradient(#000 0 0) bottom right/60px 60px no-repeat;
+  }
+  .scanner .line {
+    position: absolute; left: 16px; right: 16px; height: 2px; top: 16px;
+    background: #4c6fff; box-shadow: 0 0 12px #4c6fff;
+    animation: sweep 2s ease-in-out infinite alternate;
+  }
+  @keyframes sweep { to { top: calc(100% - 18px); } }
+  .scanner .s-top {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: center;
+    height: 96px; padding-top: 28px; font-size: 18px; font-weight: 600;
+  }
+  .scanner .s-close {
+    position: absolute; left: 18px; top: 48px;
+    width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(29,33,48,.85); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .scanner .s-close svg { width: 18px; height: 18px; }
+  .scanner .s-hint {
+    position: absolute; bottom: 60px; left: 24px; right: 24px;
+    text-align: center; color: #c9cddb; font-size: 15px; line-height: 1.4;
+  }
+  .scanner .s-hint.err { color: #ef5350; }
+  .scanner .frame { z-index: 1; }
+  .scanner .s-top, .scanner .s-hint, .scanner .s-close { z-index: 2; }
   .title { font-size: 18px; font-weight: 600; }
 
   .to {
@@ -105,9 +162,15 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
       </button>
       <div class="title">Amount</div>
+      <button class="scan-btn" id="scanBtn" aria-label="Scan QR code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>
+          <path d="M7 12h10"/>
+        </svg>
+      </button>
     </div>
 
-    <div class="to"><span>To:</span> TW144KZwxMzKMqcWk5A8aTr2hpUPTJe5g5</div>
+    <div class="to"><span>To:</span> <b id="toAddr">TW144KZwxMzKMqcWk5A8aTr2hpUPTJe5g5</b></div>
 
     <div class="error" id="error">Amount too small</div>
 
@@ -163,6 +226,18 @@
     <button class="review" id="review" disabled>Review</button>
   </div>
 
+  <div class="scanner" id="scanner">
+    <video id="video" playsinline muted></video>
+    <div class="s-top">Scan QR code</div>
+    <button class="s-close" id="scanClose" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="frame"><div class="line"></div></div>
+    <div class="s-hint" id="scanHint">Wallet address ka QR code frame ke andar rakhein</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
 <script>
   const BALANCE = 0.300566;
   const PRICE = 1.0;      // USDT ≈ $1
@@ -217,6 +292,101 @@
   });
 
   render();
+
+  /* ---------- QR scanner ---------- */
+  const scannerEl = document.getElementById("scanner");
+  const video = document.getElementById("video");
+  const hintEl = document.getElementById("scanHint");
+  const toAddrEl = document.getElementById("toAddr");
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let stream = null, rafId = null, detector = null;
+
+  if ("BarcodeDetector" in window) {
+    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
+  }
+
+  function setHint(text, isErr) {
+    hintEl.textContent = text;
+    hintEl.classList.toggle("err", !!isErr);
+  }
+
+  // "tron:TXXXX?amount=1" ya "https://.../TXXXX" jaise text se address nikalna
+  function parseAddress(text) {
+    const t = text.trim();
+    const m = t.match(/T[1-9A-HJ-NP-Za-km-z]{33}/);
+    if (m) return m[0];
+    return t.replace(/^[a-z]+:/i, "").split("?")[0];
+  }
+
+  function parseAmount(text) {
+    const m = text.match(/[?&]amount=([0-9.]+)/i);
+    return m ? m[1] : null;
+  }
+
+  async function openScanner() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert("Is browser mein camera support nahi hai. Page ko HTTPS par kholein.");
+      return;
+    }
+    scannerEl.classList.add("open");
+    setHint("Wallet address ka QR code frame ke andar rakhein");
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } }, audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      tick();
+    } catch (err) {
+      setHint("Camera nahi khul paya. Camera ki permission dein (page HTTPS par hona chahiye).", true);
+    }
+  }
+
+  function closeScanner() {
+    scannerEl.classList.remove("open");
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+  }
+
+  function onResult(text) {
+    const addr = parseAddress(text);
+    if (!addr) return false;
+    toAddrEl.textContent = addr;
+    const amt = parseAmount(text);
+    if (amt) { value = amt; render(); }
+    if (navigator.vibrate) navigator.vibrate(80);
+    closeScanner();
+    return true;
+  }
+
+  async function tick() {
+    if (!stream) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      try {
+        if (detector) {
+          const codes = await detector.detect(video);
+          if (codes.length && onResult(codes[0].rawValue)) return;
+        } else if (window.jsQR) {
+          const w = video.videoWidth, h = video.videoHeight;
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(video, 0, 0, w, h);
+          const img = ctx.getImageData(0, 0, w, h);
+          const code = jsQR(img.data, w, h, { inversionAttempts: "dontInvert" });
+          if (code && code.data && onResult(code.data)) return;
+        } else {
+          setHint("QR scanner load nahi hua. Internet check karein.", true);
+        }
+      } catch (e) { /* agla frame try karein */ }
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  document.getElementById("scanBtn").addEventListener("click", openScanner);
+  document.getElementById("scanClose").addEventListener("click", closeScanner);
 </script>
 </body>
 </html>
